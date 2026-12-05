@@ -352,14 +352,97 @@ async function loadData(manual){
   } catch(e){ dataInfo.state=DATA?"offline":"error"; }
   dataInfo.checked=new Date().toISOString(); dataInfo.busy=false; lastLoad=Date.now();
   buildCfg(); render();
+  if (syncCfg() && syncState().on) syncSoon();
 }
 function scheduleBackup(){ /* no cloud backup in the standalone app */ }
 const store = {
   mode:"local",
   saveCfg: async()=>saveCfg(),
-  saveSession: async s=>{ sessions[s.id]=s; if(!LS.set("att_sessions",sessions)) throw new Error("full"); },
-  deleteSession: async id=>{ delete sessions[id]; LS.set("att_sessions",sessions); }
+  saveSession: async s=>{ sessions[s.id]=s; if(!LS.set("att_sessions",sessions)) throw new Error("full"); markPending(s.id,"put"); },
+  deleteSession: async id=>{ delete sessions[id]; LS.set("att_sessions",sessions); markPending(id,"del"); }
 };
+
+/* ---------- Optional central sync (dormant until the department data carries sync settings) ---------- */
+let SYNC={tok:null,exp:0,email:"",busy:false,msg:"",gisReady:false,wait:null};
+const syncCfg=()=>DATA&&DATA.sync&&DATA.sync.url&&DATA.sync.clientId?DATA.sync:null;
+const syncState=()=>Object.assign({pend:{},last:null,on:false},LS.get("att_sync")||{});
+function syncSave(x){ LS.set("att_sync",x); }
+function markPending(id,kind){ if(!syncCfg()) return; const x=syncState(); if(!x.on) return; x.pend[id]=kind; syncSave(x); syncSoon(); }
+let syncTimer=null;
+function syncSoon(){ clearTimeout(syncTimer); syncTimer=setTimeout(()=>syncNow(false),1500); }
+function loadGis(){
+  return new Promise((res,rej)=>{
+    if (window.google&&google.accounts&&google.accounts.id) return res();
+    const el=document.createElement("script"); el.src="https://accounts.google.com/gsi/client"; el.async=true;
+    el.onload=()=>res(); el.onerror=()=>rej(new Error("offline")); document.head.appendChild(el);
+  });
+}
+function jwtClaims(t){ try{ return JSON.parse(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))); }catch(e){ return {}; } }
+function gotCredential(r){
+  const c=jwtClaims(r.credential); SYNC.tok=r.credential; SYNC.exp=(c.exp||0)*1000; SYNC.email=c.email||"";
+  if (SYNC.wait){ SYNC.wait(r.credential); SYNC.wait=null; }
+  const x=syncState();
+  if (!x.on){ x.on=true; x.email=SYNC.email; Object.keys(sessions).forEach(id=>x.pend[id]="put"); syncSave(x); syncNow(true); }
+  else { x.email=SYNC.email; syncSave(x); syncNow(false); }
+  render();
+}
+async function gisInit(){
+  const c=syncCfg(); if(!c) return;
+  await loadGis();
+  if (!SYNC.gisReady){ google.accounts.id.initialize({client_id:c.clientId,callback:gotCredential,auto_select:true,cancel_on_tap_outside:false,hd:c.domain||undefined}); SYNC.gisReady=true; }
+}
+async function getToken(){
+  if (SYNC.tok && SYNC.exp>Date.now()+60000) return SYNC.tok;
+  await gisInit();
+  return new Promise(res=>{ SYNC.wait=res; google.accounts.id.prompt(); setTimeout(()=>{ if(SYNC.wait){ SYNC.wait=null; res(null); } },12000); });
+}
+async function central(body){
+  const c=syncCfg(); const tok=await getToken(); if(!tok) throw new Error("signin");
+  const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({idToken:tok,initials:SETTINGS.initials||""},body))});
+  const j=await r.json(); if(!j.ok) throw new Error(j.error||"failed"); return j;
+}
+async function syncNow(manual){
+  if (!syncCfg()||SYNC.busy) return; const x=syncState(); if(!x.on) return;
+  SYNC.busy=true; SYNC.msg=""; if(manual) render();
+  try {
+    const ids=Object.keys(x.pend);
+    if (ids.length){
+      const items=ids.map(id=>x.pend[id]==="del"?{id,deleted:true}:(sessions[id]?sessions[id]:null)).filter(Boolean);
+      for (let i=0;i<items.length;i+=100) await central({action:"push",sessions:items.slice(i,i+100)});
+      const y=syncState(); ids.forEach(id=>{ if(y.pend[id]===x.pend[id]) delete y.pend[id]; }); syncSave(y);
+    }
+    const pull=await central({action:"pull"}); let n=0;
+    const y=syncState();
+    for (const s of pull.sessions){ const cur=sessions[s.id]; if(y.pend[s.id]) continue; if(!cur||(s.savedAt||"")>(cur.savedAt||"")){ sessions[s.id]=s; n++; } }
+    if (n){ LS.set("att_sessions",sessions); }
+    y.last=new Date().toISOString(); syncSave(y);
+    SYNC.msg=n?`Restored ${n} record${n===1?"":"s"} from the central sheet.`:"";
+    if (manual) toast("Synced");
+  } catch(e){
+    SYNC.msg=e.message==="signin"?"Sign in again to sync.":"Could not reach the central sheet. Will retry.";
+  }
+  SYNC.busy=false; render();
+}
+function syncCard(){
+  const c=syncCfg(); if(!c) return "";
+  const x=syncState(); const np=Object.keys(x.pend).length;
+  const when=x.last?new Date(x.last).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):null;
+  return `<div class="card"><h2>Central sync</h2>
+    <p class="small muted">Attendance you save is also sent to the department's central sheet, so it is safe if this phone is lost and the department can see it. Only your institute Google account can send or read your records. Your own records still work offline and are sent once you are back online.</p>
+    ${x.on?`<p class="small">Signed in as <b>${esc(x.email||"")}</b>. ${np?`${np} waiting to send.`:"Everything is sent."} ${when?`Last sync: ${esc(when)}.`:""}</p>
+      ${SYNC.msg?`<p class="small" style="color:var(--a)">${esc(SYNC.msg)}</p>`:""}
+      <div class="row"><button class="btn primary" id="syNow">${SYNC.busy?"Syncing...":"Sync now"}</button><button class="btn" id="syIn">Sign in again</button><button class="btn danger" id="syOff">Stop syncing</button></div>`
+    :`<div class="row"><button class="btn primary" id="syIn">Sign in with Google to turn on</button></div>
+      ${SYNC.msg?`<p class="small" style="color:var(--a)">${esc(SYNC.msg)}</p>`:""}`}
+    <div id="gBtn" style="margin-top:8px"></div></div>`;
+}
+function syncBind(){
+  if (!syncCfg()) return;
+  const go=async()=>{ try{ await gisInit(); google.accounts.id.prompt(n=>{ if(n&&(n.isNotDisplayed()||n.isSkippedMoment())){ const b=$("#gBtn"); if(b){ b.innerHTML=""; google.accounts.id.renderButton(b,{theme:"outline",size:"large",text:"signin_with"}); } } }); }catch(e){ SYNC.msg="Needs internet to sign in."; render(); } };
+  if($("#syIn")) $("#syIn").onclick=go;
+  if($("#syNow")) $("#syNow").onclick=()=>syncNow(true);
+  if($("#syOff")) $("#syOff").onclick=()=>confirmBox("Stop sending attendance to the central sheet from this device? Records already sent stay there.",()=>{ const x=syncState(); x.on=false; x.pend={}; syncSave(x); render(); });
+}
 function initApp(){
   SETTINGS=Object.assign(SETTINGS, LS.get("att_settings")||{});
   sessions=LS.get("att_sessions")||{};
@@ -369,7 +452,8 @@ function initApp(){
   buildCfg(); render();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
   loadData(false);
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden && Date.now()-lastLoad>60000) loadData(false); });
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden && Date.now()-lastLoad>60000) loadData(false); if(!document.hidden) syncSoon(); });
+  window.addEventListener("online",()=>syncSoon());
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 
@@ -699,6 +783,7 @@ function renderSetup(){
       <textarea id="sList" style="min-height:160px;margin-top:8px" placeholder="Roll number, Name"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="sSave">Save list</button><span class="small muted" id="sInfo"></span></div></div>`;
   }
+  h+=syncCard();
   h+=driveCard();
   h+=`<div class="card"><h2>Holidays and suspended days</h2><p class="small muted">The institute calendar is built in. Add any day classes are suspended later (festival date shifts, special events, your own leave) so the app stops expecting attendance that day.</p>
     ${(cfg.extraHolidays||[]).length?`<table class="list">${cfg.extraHolidays.map((x,i)=>`<tr><td>${prettyDate(x.date)}</td><td>${esc(x.label)}</td><td><button class="btn sm danger" data-delhol="${i}">Remove</button></td></tr>`).join("")}</table>`:""}
@@ -809,6 +894,7 @@ function bind(){
   if($("#hAdd")) $("#hAdd").onclick=async()=>{ const date=$("#hDate").value; if(!date){toast("Pick a date");return;} cfg.extraHolidays=(cfg.extraHolidays||[]).concat({date,label:$("#hLabel").value.trim()||"No classes"}); render(); await saveCfg("Added"); };
   document.querySelectorAll("[data-delhol]").forEach(b=>b.onclick=async()=>{ cfg.extraHolidays.splice(+b.dataset.delhol,1); render(); await saveCfg("Removed"); });
   if($("#rXlsx")) $("#rXlsx").onclick=downloadWorkbook;
+  syncBind();
   if($("#dDownload")) $("#dDownload").onclick=downloadWorkbook;
   if($("#bkExport")) $("#bkExport").onclick=exportBackup;
   if($("#bkImport")) $("#bkImport").onclick=()=>$("#bkFile").click();
