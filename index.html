@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class Attendance · Winter 2026-27</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3b4cca">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Attendance">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7fb; --card:#fff; --ink:#1b1f2a; --muted:#646b7d; --line:#e3e6ee;
+  --accent:#3b4cca; --accent-soft:#eceefc;
+  --p:#1f9d55; --p-soft:#e6f6ec; --a:#d64545; --a-soft:#fdeaea; --od:#c98a00; --od-soft:#fff5dc;
+  --radius:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#12141b; --card:#1b1e28; --ink:#e9ebf2; --muted:#9aa1b3; --line:#2b2f3c;
+    --accent:#8f9bff; --accent-soft:#252a45; --p:#4cc985; --p-soft:#183324; --a:#ff7b7b; --a-soft:#3a1d1f; --od:#f2bd3c; --od-soft:#352b12; }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
+.top-inner{max-width:880px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.brand{font-weight:700;font-size:16px}
+.clock{margin-left:auto;color:var(--muted);font-size:13px;text-align:right}
+nav.tabs{max-width:880px;margin:0 auto;display:flex;gap:4px;padding:0 10px;overflow-x:auto}
+nav.tabs a{padding:9px 12px;border-bottom:2px solid transparent;color:var(--muted);text-decoration:none;font-weight:500;white-space:nowrap}
+nav.tabs a.on{color:var(--accent);border-color:var(--accent)}
+main{max-width:880px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 8px;font-size:16px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:var(--a)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--accent-soft);color:var(--accent)}
+.chip.warn{background:var(--od-soft);color:var(--od)} .chip.bad{background:var(--a-soft);color:var(--a)} .chip.good{background:var(--p-soft);color:var(--p)}
+.banner{border-radius:var(--radius);padding:12px 14px;margin-bottom:14px;background:var(--accent-soft);color:var(--ink)}
+.banner.warn{background:var(--od-soft)}
+.hero{border-left:5px solid var(--accent)}
+.hero .course{font-size:20px;font-weight:700}
+.hero .meta{color:var(--muted);margin:2px 0 12px}
+.blocks .blk{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.blocks .blk:first-child{border-top:none}
+.blk .t{width:92px;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.blk .c{flex:1}
+.blk.done .c b::after{content:" ✓";color:var(--p)}
+.blk.now{background:var(--accent-soft);margin:0 -16px;padding:10px 16px}
+table{border-collapse:collapse;width:100%}
+.grid{table-layout:fixed;font-size:12.5px}
+.grid th,.grid td{border:1px solid var(--line);padding:6px 4px;text-align:center;vertical-align:middle}
+.grid th{background:var(--bg);font-weight:600;color:var(--muted)}
+.grid td.slot{cursor:pointer;font-weight:600}
+.grid td.slot:hover{outline:2px solid var(--accent);outline-offset:-2px}
+.grid td.cur{box-shadow:inset 0 0 0 3px var(--accent)}
+.grid td.lunch{background:var(--bg);width:14px;padding:0}
+.grid tr.today th:first-child{color:var(--accent)}
+.grid .cls{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.scroll-x{overflow-x:auto}
+.c0{background:#e9edff}.c1{background:#e3f6ee}.c2{background:#fff1dd}.c3{background:#fbe7f1}.c4{background:#ecebff}.c5{background:#e8f4fb}
+@media (prefers-color-scheme: dark){.c0{background:#262c52}.c1{background:#1b3a2d}.c2{background:#3d301a}.c3{background:#3c2130}.c4{background:#2e2b55}.c5{background:#1c3442}}
+.students{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.stu{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:pointer;user-select:none;background:var(--p-soft)}
+.stu .roll{font-size:12px;color:var(--muted);min-width:54px;font-variant-numeric:tabular-nums}
+.stu .nm{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu .st{font-weight:700;font-size:13px;width:28px;text-align:center;color:var(--p)}
+.stu.A{background:var(--a-soft);border-color:var(--a)} .stu.A .st{color:var(--a)}
+.stu.OD{background:var(--od-soft);border-color:var(--od)} .stu.OD .st{color:var(--od)}
+.stu .odb{border:1px solid var(--line);background:var(--card);border-radius:8px;font-size:11px;padding:2px 6px;cursor:pointer}
+.counts{display:flex;gap:14px;font-weight:600}
+.counts .p{color:var(--p)} .counts .a{color:var(--a)} .counts .o{color:var(--od)}
+.sticky-bar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px;margin:0 -16px -16px;display:flex;gap:8px;align-items:center;border-radius:0 0 var(--radius) var(--radius)}
+input[type=text],input[type=date],input[type=number],select,textarea{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 10px}
+textarea{width:100%;min-height:70px;resize:vertical}
+.list td,.list th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13.5px}
+.list th{color:var(--muted);font-weight:600;font-size:12.5px}
+.list td.num,.list th.num{text-align:right;font-variant-numeric:tabular-nums}
+.low{color:var(--a);font-weight:600}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:15;padding:16px}
+.modal{background:var(--card);border-radius:var(--radius);padding:18px;max-width:420px;width:100%}
+.hidden{display:none}
+details summary{cursor:pointer;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.kpi{background:var(--bg);border-radius:12px;padding:10px 12px}
+.kpi b{display:block;font-size:20px}
+table.grid td.slot{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">Class Attendance</div>
+    <div class="clock" id="clock"></div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#now" data-v="now">Now</a>
+    <a href="#week" data-v="week">Timetable</a>
+    <a href="#records" data-v="records">Records</a>
+    <a href="#setup" data-v="setup">Setup</a>
+  </nav>
+</header>
+<main id="app"><div class="card muted">Loading…</div></main>
+<div class="toast" id="toast"></div>
+<div id="modal"></div>
+
+<script>
+/* ---------- Static data: SSSIHL Winter Semester 2026-27 ---------- */
+const PERIODS = [
+  {n:1,s:"09:20",e:"10:15"},{n:2,s:"10:15",e:"11:10"},{n:3,s:"11:10",e:"12:05"},
+  {n:4,s:"13:15",e:"14:10"},{n:5,s:"14:10",e:"15:05"},{n:6,s:"15:05",e:"16:00"}];
+const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const SEM_START = "2026-12-09", LAST_DAY = "2027-04-10";
+const HOLIDAYS = {
+  "2026-12-25":"Christmas",
+  "2027-01-26":"Republic Day","2027-03-05":"Mahashivaratri","2027-03-06":"Classes suspended (day after Mahashivaratri)",
+  "2027-03-09":"Eid-ul-Fitr","2027-04-07":"Ugadi"
+};
+const RANGES = [
+  {from:"2027-01-01",to:"2027-01-15",label:"Annual Sports and Cultural Meet",teach:false},
+  {from:"2026-12-26",to:"2026-12-31",label:"Supplementary End Semester Examinations",teach:true},
+  {from:"2027-01-25",to:"2027-02-02",label:"CIE Block I",teach:true,cie:true},
+  {from:"2027-02-25",to:"2027-03-04",label:"CIE Block II (CIE 2 written exam 9:00 to 10:00)",teach:true,cie:true},
+  {from:"2027-03-26",to:"2027-04-02",label:"CIE Block III",teach:true,cie:true}
+];
+const PLANNED_HOURS = {};
+
+/* ---------- State ---------- */
+let cfg = null;            // {courses, slots, rosters, threshold, extraHolidays}
+let sessions = {};         // id -> session doc
+let view = "now";
+let take = null;           // attendance-in-progress
+let recCourse = null;
+let loadNote = "";
+let lastLoad = 0;
+
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2,"0");
+const dk = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseDk = s => { const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); };
+const addDays = (s,n) => { const d=parseDk(s); d.setDate(d.getDate()+n); return dk(d); };
+const mins = hm => { const [h,m]=hm.split(":").map(Number); return h*60+m; };
+const fmt12 = hm => { let [h,m]=hm.split(":").map(Number); const ap=h>=12?"pm":"am"; h=h%12||12; return `${h}:${pad(m)} ${ap}`; };
+const prettyDate = s => parseDk(s).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+const course = id => (cfg.courses.find(c=>c.id===id) || {id,title:id,cls:""});
+const colorIdx = id => Math.max(0, cfg.courses.findIndex(c=>c.id===id)) % 6;
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2200); }
+
+function dayInfo(s){
+  const out = {teaching:true, reasons:[], cie:null};
+  const d = parseDk(s);
+  if (s < SEM_START) { out.teaching=false; out.reasons.push("Before winter semester"); }
+  if (s > LAST_DAY) { out.teaching=false; out.reasons.push("After last teaching day"); }
+  if (d.getDay()===0) { out.teaching=false; out.reasons.push("Sunday"); }
+  if (HOLIDAYS[s]) { out.teaching=false; out.reasons.push(HOLIDAYS[s]); }
+  const ex = (cfg.extraHolidays||[]).find(h=>h.date===s);
+  if (ex) { out.teaching=false; out.reasons.push(ex.label||"Holiday"); }
+  for (const r of RANGES) if (s>=r.from && s<=r.to) {
+    if (!r.teach) { out.teaching=false; out.reasons.push(r.label); }
+    else if (r.cie) out.cie = r.label; else out.reasons.push(r.label);
+  }
+  return out;
+}
+
+// Group consecutive periods of the same course into blocks (never across lunch)
+function blocksForDay(dow){
+  const s = cfg.slots.filter(x=>x.d===dow).sort((a,b)=>a.p-b.p);
+  const out=[];
+  for (const x of s){
+    const last=out[out.length-1];
+    if (last && last.c===x.c && last.periods[last.periods.length-1]===x.p-1 && x.p!==4) last.periods.push(x.p);
+    else out.push({c:x.c, periods:[x.p]});
+  }
+  out.forEach(b=>{ b.s=PERIODS[b.periods[0]-1].s; b.e=PERIODS[b.periods[b.periods.length-1]-1].e; });
+  return out;
+}
+const sessId = (date,c,p) => `${date}_${c}_P${p}`;
+const sessionFor = (date,b) => sessions[sessId(date,b.c,b.periods[0])];
+
+/* ---------- Workbook (Excel download) ---------- */
+const sheetTitle = () => `Attendance_${(parseInitials(cfg.initials).join("-")||"MY")}_Winter_2026-27`;
+const shortDate = s => parseDk(s).toLocaleDateString("en-IN",{day:"2-digit",month:"short"});
+function buildWorkbook(){
+  if (!window.XLSX) throw new Error("Spreadsheet library did not load. Check your connection and reload.");
+  const wb = XLSX.utils.book_new(), th = cfg.threshold||75;
+  const sum = [["Attendance, Winter Semester 2026-27"],["Faculty initials", (cfg.initials||"").toUpperCase()],
+    ["Generated", new Date().toLocaleString("en-IN")],["Threshold %", th],[],
+    ["Course","Title","Class","Students","Sessions held","Hours taught","Class average %",`Below ${th}%`]];
+  const log = [["Course","Date","Day","Periods","Hours","Topic","Present","Absent","OD","Strength"]];
+  const per = [];
+  for (const c of cfg.courses){
+    const st = courseStats(c.id), scored = st.per.filter(p=>p.pct!==null);
+    sum.push([c.id,c.title,c.cls,st.per.length,st.list.length,st.hours,
+      scored.length?Math.round(scored.reduce((a,p)=>a+p.pct,0)/scored.length*10)/10:"", scored.filter(p=>p.pct<th).length]);
+    const head = ["Roll","Name",...st.list.map(s=>`${shortDate(s.date)} P${s.periods.join("+")}`),"Attended hrs","Held hrs","%"];
+    const rows = st.per.map(p=>[p.r,p.n,...st.list.map(s=>(s.marks&&s.marks[p.r])||""),p.att,p.tot,p.pct??""]);
+    per.push([c.id.replace(/[\\\/\?\*\[\]:]/g,"-").slice(0,31), [head,...rows]]);
+    st.list.forEach(s=>{ const k=countOf(s); log.push([c.id,s.date,DAYS[parseDk(s.date).getDay()],s.periods.join("+"),s.periods.length,s.topic||"",k.p,k.a,k.o,k.t]); });
+  }
+  log.splice(1, log.length, ...log.slice(1).sort((a,b)=>(a[1]+a[0]).localeCompare(b[1]+b[0])));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), "Summary");
+  per.forEach(([n,aoa])=>XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), n));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(log), "Course log");
+  return XLSX.write(wb, {bookType:"xlsx", type:"array"});
+}
+function toB64(buf){
+  const u = new Uint8Array(buf); let s = "";
+  for (let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i,i+0x8000));
+  return btoa(s);
+}
+/* ---------- Downloads and backup (everything stays on this device) ---------- */
+function downloadBlob(name, blob){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+async function downloadWorkbook(){
+  try { const buf=buildWorkbook(); downloadBlob(sheetTitle()+".xlsx", new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); toast("Excel file downloaded"); }
+  catch(e){ toast("Could not prepare the file: "+(e.message||e)); }
+}
+function exportBackup(){
+  const o={app:"attendance", v:1, at:new Date().toISOString(), settings:Object.assign({},SETTINGS,{passcode:""}), sessions};
+  downloadBlob(`Attendance_backup_${dk(new Date())}.json`, new Blob([JSON.stringify(o)],{type:"application/json"}));
+  SETTINGS.lastBackup=new Date().toISOString(); LS.set("att_settings",SETTINGS); render(); toast("Backup file downloaded");
+}
+async function importBackup(file){
+  try {
+    const o=JSON.parse(await file.text());
+    if (!o || o.app!=="attendance" || typeof o.sessions!=="object") throw new Error("not a backup");
+    let n=0;
+    for (const [id,x] of Object.entries(o.sessions)){ const cur=sessions[id]; if(!cur || (x.savedAt||"")>(cur.savedAt||"")){ sessions[id]=x; n++; } }
+    const st=o.settings||{};
+    if (!SETTINGS.initials && st.initials) SETTINGS.initials=st.initials;
+    SETTINGS.hidden=Array.from(new Set([...(SETTINGS.hidden||[]),...(st.hidden||[])]));
+    SETTINGS.manual=Object.assign({},st.manual||{},SETTINGS.manual||{});
+    if (st.extraHolidays && !(SETTINGS.extraHolidays||[]).length) SETTINGS.extraHolidays=st.extraHolidays;
+    LS.set("att_sessions",sessions); LS.set("att_settings",SETTINGS);
+    buildCfg(); render(); toast(`Restored ${n} attendance record${n===1?"":"s"}`);
+  } catch(e){ toast("That file is not an attendance backup"); }
+}
+function backupAge(){
+  const n=Object.keys(sessions).length; if(!n) return null;
+  if (!SETTINGS.lastBackup) return Infinity;
+  return (Date.now()-new Date(SETTINGS.lastBackup).getTime())/86400000;
+}
+function driveCard(){
+  const n=Object.keys(sessions).length, when=SETTINGS.lastBackup?new Date(SETTINGS.lastBackup).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):null;
+  return `<div class="card"><h2>Backup and Excel</h2>
+    <p class="small muted">Your attendance records are saved on this device only. Clearing browser data or uninstalling the app erases them, so download a backup file now and then and keep it somewhere safe such as your Google Drive. Records saved: ${n}. ${when?`Last backup file: ${esc(when)}.`:"No backup file downloaded yet."}</p>
+    <div class="row">
+      <button class="btn primary" id="bkExport">Download backup (.json)</button>
+      <button class="btn" id="bkImport">Restore from backup</button>
+      <button class="btn" id="dDownload">Download Excel (.xlsx)</button>
+      <input type="file" id="bkFile" accept=".json,application/json" class="hidden">
+    </div></div>`;
+}
+
+/* ---------- Central data: timetable and class lists come from the department copy ---------- */
+const DATA_URL="data/timetable.json", ROSTER_URL="data/rosters.enc.json";
+const LS = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+             set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); return true; }catch(e){ return false; } } };
+let SETTINGS = {initials:"", hidden:[], threshold:75, extraHolidays:[], manual:{}, passcode:"", lastBackup:null};
+let DATA=null, ROSTERS=null, GROUPS={}, ALLC=[], CONFLICTS=[], UNKNOWN=[];
+let dataInfo={state:"", checked:null, needPass:false, passBad:false, busy:false};
+const parseInitials = t => Array.from(new Set(String(t||"").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)));
+
+function decodeGroups(o){
+  const res={}, names={}; if(!o) return res;
+  for (const [c,x] of Object.entries(o.cls||{})){
+    res[c]=(x.s||"").split(";").filter(Boolean).map(row=>{ const i=row.indexOf("|"); const r=x.p+row.slice(0,i), n=row.slice(i+1); names[r]=n; return {r,n}; });
+  }
+  for (const [k,parts] of Object.entries(o.sub||{})){
+    res[k]=[]; for (const [c,rs] of parts){ const pf=(o.cls[c]||{}).p||""; for (const r0 of rs.split(" ").filter(Boolean)){ const r=pf+r0; res[k].push({r,n:names[r]||""}); } }
+  }
+  return res;
+}
+const b64d = t => Uint8Array.from(atob(t), c=>c.charCodeAt(0));
+async function decryptRosters(enc, pass){
+  const km=await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pass).trim().toLowerCase()), "PBKDF2", false, ["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64d(enc.salt),iterations:enc.iter,hash:"SHA-256"}, km, {name:"AES-GCM",length:256}, false, ["decrypt"]);
+  const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(enc.iv)}, key, b64d(enc.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+function buildCfg(){
+  const ini=parseInitials(SETTINGS.initials), hidden=new Set(SETTINGS.hidden||[]);
+  const seen=new Set(), slotKey=new Set(), names=[]; ALLC=[]; UNKNOWN=[];
+  const slotsAll=[];
+  for (const i of ini){
+    const f=DATA&&DATA.faculty&&DATA.faculty[i];
+    if (!f){ if (DATA) UNKNOWN.push(i); continue; }
+    if (f.name) names.push(f.name);
+    for (const c of f.courses) if(!seen.has(c.id)){ seen.add(c.id); ALLC.push(c); }
+    for (const x of f.slots){ const k=`${x.c}|${x.d}|${x.p}`; if(!slotKey.has(k)){ slotKey.add(k); slotsAll.push({c:x.c,d:x.d,p:x.p}); } }
+  }
+  const courses=ALLC.filter(c=>!hidden.has(c.id)), ids=new Set(courses.map(c=>c.id));
+  const slots=slotsAll.filter(x=>ids.has(x.c));
+  const rosters={}, central={};
+  for (const c of courses){
+    const seenR=new Set(), list=[];
+    for (const g of c.groups||[]) for (const st of (GROUPS[g]||[])) if(!seenR.has(st.r)){ seenR.add(st.r); list.push({r:st.r,n:st.n}); }
+    list.sort((a,b)=>a.r.localeCompare(b.r,undefined,{numeric:true}));
+    if (list.length){ rosters[c.id]=list; central[c.id]=true; }
+    else rosters[c.id]=(SETTINGS.manual&&SETTINGS.manual[c.id])||[];
+  }
+  const bySlot={}; slots.forEach(x=>{ (bySlot[`${x.d}|${x.p}`]=bySlot[`${x.d}|${x.p}`]||[]).push(x.c); });
+  CONFLICTS=Object.entries(bySlot).filter(([,v])=>v.length>1).map(([k,v])=>{ const [d,p]=k.split("|").map(Number); return {d,p,ids:v}; });
+  cfg={ courses:courses.map(c=>({id:c.id,title:c.title||"",cls:c.cls})), slots, rosters, central,
+        threshold:SETTINGS.threshold||75, extraHolidays:SETTINGS.extraHolidays||[], initials:SETTINGS.initials||"", names:names.join(" / ") };
+}
+async function saveCfg(msg){
+  if (cfg){
+    SETTINGS.threshold=cfg.threshold; SETTINGS.extraHolidays=cfg.extraHolidays; SETTINGS.initials=cfg.initials;
+    SETTINGS.manual=SETTINGS.manual||{};
+    for (const c of cfg.courses) if(!cfg.central[c.id]) SETTINGS.manual[c.id]=cfg.rosters[c.id]||[];
+  }
+  if (LS.set("att_settings",SETTINGS)){ if(msg) toast(msg); } else toast("Could not save: device storage is full");
+}
+async function loadRosters(){
+  try {
+    const r=await fetch(ROSTER_URL+"?t="+Date.now(),{cache:"no-store"}); if(!r.ok) throw new Error("HTTP "+r.status);
+    const enc=await r.json();
+    if (ROSTERS && ROSTERS.v===enc.v){ dataInfo.needPass=false; dataInfo.passBad=false; return; }
+    if (!SETTINGS.passcode){ dataInfo.needPass=true; return; }
+    try { ROSTERS={v:enc.v, data:await decryptRosters(enc,SETTINGS.passcode)}; LS.set("att_rosters",ROSTERS); GROUPS=decodeGroups(ROSTERS.data); dataInfo.needPass=false; dataInfo.passBad=false; }
+    catch(e){ dataInfo.needPass=true; dataInfo.passBad=true; }
+  } catch(e){ /* offline: keep whatever is cached */ }
+}
+async function loadData(manual){
+  if (dataInfo.busy) return; dataInfo.busy=true; if (manual) render();
+  const before=DATA&&DATA.v;
+  try {
+    const r=await fetch(DATA_URL+"?t="+Date.now(),{cache:"no-store"}); if(!r.ok) throw new Error("HTTP "+r.status);
+    DATA=await r.json(); LS.set("att_data",DATA); dataInfo.state="ok";
+    await loadRosters();
+    if (before && before!==DATA.v) toast("Timetable updated");
+    else if (manual) toast("Already up to date");
+  } catch(e){ dataInfo.state=DATA?"offline":"error"; }
+  dataInfo.checked=new Date().toISOString(); dataInfo.busy=false; lastLoad=Date.now();
+  buildCfg(); render();
+}
+function scheduleBackup(){ /* no cloud backup in the standalone app */ }
+const store = {
+  mode:"local",
+  saveCfg: async()=>saveCfg(),
+  saveSession: async s=>{ sessions[s.id]=s; if(!LS.set("att_sessions",sessions)) throw new Error("full"); },
+  deleteSession: async id=>{ delete sessions[id]; LS.set("att_sessions",sessions); }
+};
+function initApp(){
+  SETTINGS=Object.assign(SETTINGS, LS.get("att_settings")||{});
+  sessions=LS.get("att_sessions")||{};
+  DATA=LS.get("att_data"); ROSTERS=LS.get("att_rosters"); if (ROSTERS) GROUPS=decodeGroups(ROSTERS.data);
+  // one-time import of anything saved by the earlier browser-only version
+  const old=LS.get("att_cfg"); if (old && !SETTINGS.initials && old.initials){ SETTINGS.initials=old.initials; }
+  buildCfg(); render();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
+  loadData(false);
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden && Date.now()-lastLoad>60000) loadData(false); });
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+
+/* ---------- Clock & routing ---------- */
+function tick(){
+  const n=new Date();
+  $("#clock").innerHTML = `${n.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})}<br>${n.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}`;
+}
+setInterval(()=>{ tick(); if (view==="now" && !document.querySelector("input:focus,textarea:focus")) render(); }, 30000);
+tick();
+function route(){
+  const h = location.hash.replace("#","");
+  view = ["now","week","records","setup"].includes(h) ? h : "now";
+  if (take && h!=="take") take=null;
+  render();
+}
+window.addEventListener("hashchange", route);
+
+/* ---------- Render ---------- */
+function render(){
+  if (!cfg) return;
+  document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on", a.dataset.v===view && !take));
+  const app=$("#app");
+  let html = loadNote ? `<div class="banner warn small">${esc(loadNote)}</div>` : "";
+  if (take) html += renderTake();
+  else if (view==="now") html += renderNow();
+  else if (view==="week") html += renderWeek();
+  else if (view==="records") html += renderRecords();
+  else html += renderSetup();
+  app.innerHTML = html;
+  bind();
+}
+
+function currentContext(){
+  const n=new Date(), today=dk(n), m=n.getHours()*60+n.getMinutes();
+  const info=dayInfo(today);
+  const blocks=blocksForDay(n.getDay());
+  let cur=null, next=null;
+  for (const b of blocks){
+    if (m>=mins(b.s)-10 && m<mins(b.e)) { cur=b; break; }
+    if (mins(b.s)>m && !next) next=b;
+  }
+  return {today, m, info, blocks, cur, next};
+}
+
+function nextTeachingDay(from){
+  let s=from; for(let i=0;i<200;i++){ s=addDays(s,1); if(dayInfo(s).teaching && blocksForDay(parseDk(s).getDay()).length) return s; } return null;
+}
+
+function pendingList(){
+  const today=dk(new Date()), m=new Date().getHours()*60+new Date().getMinutes();
+  const out=[]; let s=SEM_START;
+  while (s<=today && s<=LAST_DAY){
+    if (dayInfo(s).teaching){
+      for (const b of blocksForDay(parseDk(s).getDay())){
+        if (s===today && mins(b.e)>m) continue;
+        if (!sessionFor(s,b)) out.push({date:s,b});
+      }
+    }
+    s=addDays(s,1);
+  }
+  return out;
+}
+
+function renderNow(){
+  const ctx=currentContext();
+  let h="";
+  if (!SETTINGS.initials) return `<div class="card"><h2>Welcome</h2><p>This app tracks attendance for your Winter 2026-27 classes. Enter your initials as printed in the timetable (for example NSP). If you have more than one set, separate them with commas.</p>
+    <div class="row" style="margin-top:10px"><input type="text" id="iniVal" style="width:190px;text-transform:uppercase" autocapitalize="characters" placeholder="Initials"><button class="btn primary" id="iniSave">Continue</button></div>
+    ${DATA?"":`<p class="small muted" style="margin-top:10px">${dataInfo.state==="error"?"Could not reach the department timetable. Connect to the internet and reopen the app.":"Loading the department timetable…"}</p>`}</div>`;
+  if (!cfg.courses.length) return `<div class="card"><h2>Nothing to show yet</h2><p>${!DATA?(dataInfo.state==="error"?"The department timetable could not be loaded. Connect to the internet and reopen the app.":"Loading the department timetable…"):UNKNOWN.length?`${esc(UNKNOWN.join(", "))} is not in the timetable. Check your initials under Setup.`:"No classes found for your initials."}</p><div class="row"><a class="btn" href="#setup">Open Setup</a></div></div>`;
+  const totalHrs = cfg.slots.length, planned = Object.entries(PLANNED_HOURS).filter(([c])=>cfg.courses.some(x=>x.id===c) && !cfg.slots.some(s=>s.c===c)).reduce((a,[,v])=>a+v,0);
+
+  if (ctx.today < SEM_START){
+    const days=Math.round((parseDk(SEM_START)-parseDk(ctx.today))/86400000);
+    h+=`<div class="banner"><b>Winter semester starts ${prettyDate(SEM_START)}</b> (in ${days} day${days===1?"":"s"}). From then on this screen picks the class running right now and opens its student list. Until then, here is your full timetable.</div>`;
+    h+=weekGridCard(true);
+    h+=summaryCard(totalHrs, planned);
+    return h;
+  }
+  if (ctx.today > LAST_DAY){
+    h+=`<div class="banner">Teaching for the winter semester ended on ${prettyDate(LAST_DAY)}. Your records are under Records.</div>`;
+    return h+summaryCard(totalHrs,planned);
+  }
+  if (ctx.info.cie) h+=`<div class="banner warn small"><b>${esc(ctx.info.cie)}</b> is on.</div>`;
+  ctx.info.reasons.filter(r=>ctx.info.teaching).forEach(r=>h+=`<div class="banner small">${esc(r)}</div>`);
+
+  if (!ctx.info.teaching){
+    const nx=nextTeachingDay(ctx.today);
+    h+=`<div class="card hero"><div class="course">No classes today</div><div class="meta">${esc(ctx.info.reasons.join(" · "))}</div>${nx?`<div>Next teaching day: <b>${prettyDate(nx)}</b></div>`:""}</div>`;
+  } else if (ctx.cur){
+    const c=course(ctx.cur.c), s=sessionFor(ctx.today,ctx.cur);
+    h+=`<div class="card hero"><div class="small muted">Happening now</div><div class="course">${esc(c.id)} · ${esc(c.title)}</div>
+      <div class="meta">${esc(c.cls)} · Period ${ctx.cur.periods.join(" & ")} · ${fmt12(ctx.cur.s)} to ${fmt12(ctx.cur.e)}</div>
+      ${s?`<div class="row"><span class="chip good">Marked: ${countOf(s).p}/${countOf(s).t} present</span><button class="btn sm" data-take="${ctx.today}|${ctx.cur.c}|${ctx.cur.periods.join(",")}">Edit</button></div>`
+        :`<button class="btn primary" data-take="${ctx.today}|${ctx.cur.c}|${ctx.cur.periods.join(",")}">Take attendance</button>`}</div>`;
+  } else if (ctx.next){
+    const c=course(ctx.next.c), left=mins(ctx.next.s)-ctx.m;
+    h+=`<div class="card hero"><div class="small muted">Next class in ${left>=60?Math.floor(left/60)+" h ":""}${left%60} min</div><div class="course">${esc(c.id)} · ${esc(c.title)}</div>
+      <div class="meta">${esc(c.cls)} · Period ${ctx.next.periods.join(" & ")} · ${fmt12(ctx.next.s)}</div>
+      <button class="btn" data-take="${ctx.today}|${ctx.next.c}|${ctx.next.periods.join(",")}">Open student list early</button></div>`;
+  } else {
+    h+=`<div class="card hero"><div class="course">${ctx.blocks.length?"Done for today":"No classes scheduled today"}</div>
+      <div class="meta">${ctx.blocks.length?"All your periods for today are over.":"You have no slots on "+DAYS[new Date().getDay()]+"."}</div></div>`;
+  }
+
+  if (ctx.info.teaching && ctx.blocks.length){
+    h+=`<div class="card"><h2>Today, ${DAYS[new Date().getDay()]}</h2><div class="blocks">`;
+    for (const b of ctx.blocks){
+      const c=course(b.c), s=sessionFor(ctx.today,b);
+      const isNow=ctx.cur===b;
+      h+=`<div class="blk ${s?"done":""} ${isNow?"now":""}"><div class="t">${fmt12(b.s)}<br>${fmt12(b.e)}</div>
+        <div class="c"><b>${esc(c.id)}</b> ${esc(c.title)}<div class="small muted">${esc(c.cls)} · P${b.periods.join(", P")}${s?(s.status==="cancelled"?" · not held":` · ${countOf(s).p}/${countOf(s).t} present`):""}</div></div>
+        <button class="btn sm" data-take="${ctx.today}|${b.c}|${b.periods.join(",")}">${s?"Edit":"Mark"}</button></div>`;
+    }
+    h+=`</div></div>`;
+  }
+
+  const pend=pendingList().filter(x=>x.date!==ctx.today || true);
+  if (pend.length){
+    h+=`<div class="card"><details ${pend.length<=5?"open":""}><summary>Not yet marked <span class="chip bad">${pend.length}</span></summary>
+      <p class="small muted">Past classes on teaching days with no attendance saved. Mark them, or record that the class did not happen.</p><div class="blocks">`;
+    for (const x of pend.slice().reverse().slice(0,40)){
+      const c=course(x.b.c);
+      h+=`<div class="blk"><div class="t">${parseDk(x.date).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}<br>${DAYS[parseDk(x.date).getDay()]}</div>
+        <div class="c"><b>${esc(c.id)}</b> <span class="small muted">${esc(c.cls)} · P${x.b.periods.join(", P")}</span></div>
+        <button class="btn sm" data-take="${x.date}|${x.b.c}|${x.b.periods.join(",")}">Mark</button>
+        <button class="btn sm" data-cancel="${x.date}|${x.b.c}|${x.b.periods.join(",")}">Not held</button></div>`;
+    }
+    h+=`</div></details></div>`;
+  }
+  h+=extraClassCard();
+  return h;
+}
+
+function summaryCard(totalHrs, planned){
+  return `<div class="card"><h2>Weekly load</h2><div class="kpis">
+    <div class="kpi"><b>${totalHrs}</b><span class="small muted">scheduled hours</span></div>
+    ${planned?`<div class="kpi"><b>+${planned}</b><span class="small muted">FEDA Power BI, slots not fixed</span></div>`:""}
+    <div class="kpi"><b>${totalHrs+planned}</b><span class="small muted">total hours</span></div>
+    <div class="kpi"><b>${cfg.courses.length}</b><span class="small muted">courses</span></div></div>
+</div>`;
+}
+
+function extraClassCard(){
+  const opts=cfg.courses.map(c=>`<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.cls)}</option>`).join("");
+  return `<div class="card"><details><summary>Extra, swapped or makeup class</summary>
+    <p class="small muted">For a class outside your timetable slot.</p>
+    <div class="row"><input type="date" id="xDate" value="${dk(new Date())}"><select id="xCourse">${opts}</select>
+    <select id="xP">${PERIODS.map(p=>`<option value="${p.n}">P${p.n} ${fmt12(p.s)}</option>`).join("")}</select>
+    <select id="xLen"><option value="1">1 hour</option><option value="2">2 hours</option></select>
+    <button class="btn primary" id="xGo">Open</button></div></details></div>`;
+}
+
+function weekGridCard(compact){
+  const today=new Date(), td=today.getDay(), m=today.getHours()*60+today.getMinutes();
+  let h=`<div class="card"><h2>Weekly timetable</h2><div class="scroll-x"><table class="grid"><tr><th style="width:52px"></th>`;
+  PERIODS.forEach((p,i)=>{ if(i===3) h+=`<th class="lunch"></th>`; h+=`<th>P${p.n}<span class="cls">${fmt12(p.s)}</span></th>`; });
+  h+=`</tr>`;
+  for (let d=1; d<=6; d++){
+    h+=`<tr class="${d===td?"today":""}"><th>${DAYS[d]}</th>`;
+    PERIODS.forEach((p,i)=>{
+      if(i===3) h+=`<td class="lunch"></td>`;
+      const sl=cfg.slots.find(x=>x.d===d && x.p===p.n);
+      const cur = d===td && m>=mins(p.s) && m<mins(p.e);
+      if (sl){ const c=course(sl.c); h+=`<td class="slot c${colorIdx(sl.c)} ${cur?"cur":""}" data-cell="${d}|${p.n}">${esc(c.id.replace(/\(.*?\)/g,"").split(" /")[0])}<span class="cls">${esc(c.cls)}</span></td>`; }
+      else h+=`<td class="${cur?"cur":""}"></td>`;
+    });
+    h+=`</tr>`;
+  }
+  h+=`</table></div>`;
+  const unsched=cfg.courses.filter(c=>!cfg.slots.some(s=>s.c===c.id));
+  if (unsched.length) h+=`<p class="small muted">Not yet in the grid: ${unsched.map(c=>`<b>${esc(c.id)}</b> ${esc(c.title)}`).join(", ")}.</p>`;
+  h+=`<p class="small muted">Tap a class to take attendance for its most recent occurrence.</p></div>`;
+  return h;
+}
+
+function renderWeek(){
+  let h=weekGridCard(false);
+  h+=`<div class="card"><h2>Courses</h2><table class="list"><tr><th>Code</th><th>Course</th><th>Class</th><th class="num">Hrs/wk</th><th class="num">Students</th></tr>`;
+  for (const c of cfg.courses){
+    const hrs=cfg.slots.filter(s=>s.c===c.id).length;
+    h+=`<tr><td><span class="chip c${colorIdx(c.id)}" style="color:inherit">${esc(c.id)}</span></td><td>${esc(c.title)}</td><td>${esc(c.cls)}</td>
+      <td class="num">${hrs||(PLANNED_HOURS[c.id]?PLANNED_HOURS[c.id]+" (tbd)":0)}</td><td class="num">${(cfg.rosters[c.id]||[]).length||'<span class="muted">none</span>'}</td></tr>`;
+  }
+  h+=`</table></div>`;
+  h+=`<div class="card"><h2>Semester dates</h2><table class="list">
+    <tr><td>Classes begin</td><td>${prettyDate(SEM_START)}</td></tr>
+    ${RANGES.map(r=>`<tr><td>${esc(r.label)}</td><td>${prettyDate(r.from)} to ${prettyDate(r.to)}${r.teach?"":' <span class="chip warn">no classes</span>'}</td></tr>`).join("")}
+    ${Object.entries(HOLIDAYS).map(([d,l])=>`<tr><td>${esc(l)}</td><td>${prettyDate(d)} <span class="chip warn">holiday</span></td></tr>`).join("")}
+    ${(cfg.extraHolidays||[]).map(x=>`<tr><td>${esc(x.label)}</td><td>${prettyDate(x.date)} <span class="chip warn">added by you</span></td></tr>`).join("")}
+    <tr><td>Last teaching day</td><td>${prettyDate(LAST_DAY)}</td></tr></table></div>`;
+  return h;
+}
+
+/* ---------- Taking attendance ---------- */
+function countOf(s){
+  const v=Object.values(s.marks||{}); return {t:v.length, p:v.filter(x=>x==="P").length, a:v.filter(x=>x==="A").length, o:v.filter(x=>x==="OD").length};
+}
+function openTake(date,c,periods){
+  const id=sessId(date,c,periods[0]);
+  const ex=sessions[id];
+  const roster=cfg.rosters[c]||[];
+  const marks={};
+  roster.forEach(s=>marks[s.r]=(ex&&ex.marks&&ex.marks[s.r])||"P");
+  take={id,date,c,periods:ex?ex.periods:periods,marks,topic:ex?ex.topic||"":"",filter:"",existing:!!ex&&ex.status!=="cancelled"};
+  location.hash="take"; render(); window.scrollTo(0,0);
+}
+function renderTake(){
+  const c=course(take.c), roster=cfg.rosters[take.c]||[], info=dayInfo(take.date);
+  const cnt={t:roster.length,p:0,a:0,o:0}; roster.forEach(s=>{const v=take.marks[s.r]; if(v==="P")cnt.p++; else if(v==="A")cnt.a++; else cnt.o++;});
+  let h=`<div class="card"><div class="row"><button class="btn sm" id="tBack">‹ Back</button><span class="spacer"></span>
+    ${take.existing?'<span class="chip">Editing saved record</span>':""}</div>
+    <h2 style="margin-top:10px;font-size:19px">${esc(c.id)} · ${esc(c.title)}</h2>
+    <div class="muted">${esc(c.cls)} · ${prettyDate(take.date)} · Period ${take.periods.join(" & ")} (${fmt12(PERIODS[take.periods[0]-1].s)} to ${fmt12(PERIODS[take.periods[take.periods.length-1]-1].e)})</div>
+    ${!info.teaching?`<div class="banner warn small" style="margin-top:10px">Note: this date is not a regular teaching day (${esc(info.reasons.join(", "))}).</div>`:""}
+    ${take.periods.length>1?`<p class="small muted">Saving counts ${take.periods.length} hours for each student.</p>`:""}
+  </div>`;
+  if (!roster.length){
+    h+=`<div class="card"><b>No class list for ${esc(c.id)} yet.</b>${dataInfo.needPass?`<p class="muted small">Student lists are protected. Enter the department passcode under Setup and they appear here.</p><button class="btn primary" data-goroster="${esc(c.id)}">Open Setup</button>`:`<p class="muted small">The department list for this class has not been added yet. You can paste your own under Setup; it is replaced automatically when the department list arrives.</p><button class="btn primary" data-goroster="${esc(c.id)}">Add students</button>`}</div>`;
+    return h;
+  }
+  h+=`<div class="card"><div class="row"><div class="counts"><span class="p">${cnt.p} P</span><span class="a">${cnt.a} A</span><span class="o">${cnt.o} OD</span><span class="muted">of ${cnt.t}</span></div>
+    <span class="spacer"></span><input type="text" id="tFilter" placeholder="Search name or roll" value="${esc(take.filter)}" style="max-width:190px">
+    <button class="btn sm" id="tAllP">All present</button><button class="btn sm" id="tAllA">All absent</button></div>
+    <p class="small muted" style="margin:8px 0">Everyone starts as present. Tap a student to mark absent; tap again to undo. OD is on duty (counts as attended).</p>
+    <div class="students">`;
+  const f=take.filter.toLowerCase();
+  for (const s of roster){
+    if (f && !(s.n.toLowerCase().includes(f) || String(s.r).toLowerCase().includes(f))) continue;
+    const v=take.marks[s.r];
+    h+=`<div class="stu ${v}" data-stu="${esc(s.r)}"><span class="roll">${esc(s.r)}</span><span class="nm">${esc(s.n)}</span>
+      <button class="odb" data-od="${esc(s.r)}">OD</button><span class="st">${v}</span></div>`;
+  }
+  h+=`</div><div style="margin-top:14px"><label class="small muted">Topic covered (optional, builds your course log)</label>
+    <textarea id="tTopic" placeholder="e.g. Unit 2: Perception and attribution">${esc(take.topic)}</textarea></div>
+    <div class="sticky-bar"><button class="btn primary" id="tSave">Save attendance</button>
+    ${take.existing?'<button class="btn danger" id="tDel">Delete record</button>':""}<span class="spacer"></span>
+    <button class="btn sm" id="tCopyAbs">Copy absentees</button></div></div>`;
+  return h;
+}
+async function saveTake(){
+  const s={id:take.id,date:take.date,course:take.c,periods:take.periods,topic:take.topic.trim(),status:"held",marks:{...take.marks},savedAt:new Date().toISOString()};
+  sessions[s.id]=s;
+  try { await store.saveSession(s); const k=countOf(s); toast(`Saved: ${k.p+k.o}/${k.t} present`); scheduleBackup(); take=null; history.replaceState(null,"","#now"); view="now"; render(); }
+  catch(e){ toast(e.code==="quota_exceeded"?"Storage is full. Export and delete old records.":"Could not save: "+(e.code||e.message)); }
+}
+function absenteesText(){
+  const roster=cfg.rosters[take.c]||[], c=course(take.c);
+  const ab=roster.filter(s=>take.marks[s.r]==="A");
+  return `${c.id} ${c.cls} · ${prettyDate(take.date)} · P${take.periods.join(",")}\nAbsent (${ab.length}): ${ab.length?ab.map(s=>`${s.r} ${s.n}`).join(", "):"none"}`;
+}
+
+/* ---------- Records ---------- */
+function courseStats(cid){
+  const roster=cfg.rosters[cid]||[];
+  const list=Object.values(sessions).filter(s=>s.course===cid && s.status==="held").sort((a,b)=>(a.date+a.periods[0]).localeCompare(b.date+b.periods[0]));
+  const hours=list.reduce((a,s)=>a+s.periods.length,0);
+  const per=roster.map(st=>{
+    let att=0,tot=0,od=0;
+    list.forEach(s=>{ const v=s.marks&&s.marks[st.r]; if(!v) return; tot+=s.periods.length; if(v==="P"||v==="OD") att+=s.periods.length; if(v==="OD") od+=s.periods.length; });
+    return {...st,att,tot,od,pct: tot?Math.round(att*1000/tot)/10:null};
+  });
+  return {list,hours,per};
+}
+function renderRecords(){
+  if (!cfg.courses.length) return `<div class="card">Enter your initials under Setup to load your timetable.</div>`;
+  if (!recCourse || !cfg.courses.some(c=>c.id===recCourse)) recCourse=cfg.courses[0].id;
+  const c=course(recCourse), st=courseStats(recCourse), th=cfg.threshold||75;
+  let h=`<div class="card"><div class="row"><select id="rCourse">${cfg.courses.map(x=>`<option value="${esc(x.id)}" ${x.id===recCourse?"selected":""}>${esc(x.id)} · ${esc(x.title)} (${esc(x.cls)})</option>`).join("")}</select></div>
+    <div class="kpis" style="margin-top:12px">
+    <div class="kpi"><b>${st.list.length}</b><span class="small muted">sessions held</span></div>
+    <div class="kpi"><b>${st.hours}</b><span class="small muted">hours taught</span></div>
+    <div class="kpi"><b>${st.per.filter(p=>p.pct!==null&&p.pct<th).length}</b><span class="small muted">below ${th}%</span></div>
+    <div class="kpi"><b>${st.per.length&&st.per.some(p=>p.pct!==null)?Math.round(st.per.filter(p=>p.pct!==null).reduce((a,p)=>a+p.pct,0)/st.per.filter(p=>p.pct!==null).length):"–"}${st.per.some(p=>p.pct!==null)?"%":""}</b><span class="small muted">class average</span></div></div>
+    <div class="row" style="margin-top:12px"><button class="btn sm" id="rCsv">Export attendance (CSV)</button><button class="btn sm" id="rLog">Export course log (CSV)</button><button class="btn sm" id="rLowCopy">Copy shortage list</button><button class="btn sm" id="rXlsx">Download full workbook (.xlsx)</button></div></div>`;
+  h+=`<div class="card"><h2>Students</h2>${st.per.length?`<div class="scroll-x"><table class="list"><tr><th>Roll</th><th>Name</th><th class="num">Attended</th><th class="num">Held</th><th class="num">OD</th><th class="num">%</th></tr>
+    ${st.per.map(p=>`<tr><td>${esc(p.r)}</td><td>${esc(p.n)}</td><td class="num">${p.att}</td><td class="num">${p.tot}</td><td class="num">${p.od||""}</td>
+      <td class="num ${p.pct!==null&&p.pct<th?"low":""}">${p.pct===null?"–":p.pct}</td></tr>`).join("")}</table></div>`:'<p class="muted">No students added yet.</p>'}</div>`;
+  h+=`<div class="card"><h2>Sessions</h2>${st.list.length?`<table class="list"><tr><th>Date</th><th>Periods</th><th>Topic</th><th class="num">Present</th><th></th></tr>
+    ${st.list.slice().reverse().map(s=>{const k=countOf(s);return `<tr><td>${prettyDate(s.date)}</td><td>P${s.periods.join(",")}</td><td>${esc(s.topic||"")}</td><td class="num">${k.p+k.o}/${k.t}</td>
+      <td><button class="btn sm" data-take="${s.date}|${s.course}|${s.periods.join(",")}">Edit</button></td></tr>`}).join("")}</table>`:'<p class="muted">No attendance saved for this course yet.</p>'}</div>`;
+  h+=driveCard(false);
+  return h;
+}
+function csvCell(v){ v=String(v??""); return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v; }
+function attendanceCsv(cid){
+  const st=courseStats(cid);
+  const head=["Roll","Name",...st.list.map(s=>`${s.date} P${s.periods.join("+")}`),"Attended hrs","Held hrs","%"];
+  const rows=st.per.map(p=>[p.r,p.n,...st.list.map(s=>(s.marks&&s.marks[p.r])||""),p.att,p.tot,p.pct??""]);
+  return [head,...rows].map(r=>r.map(csvCell).join(",")).join("\n");
+}
+function logCsv(cid){
+  const st=courseStats(cid);
+  const rows=[["Date","Day","Periods","Hours","Topic","Present","Absent","OD","Strength"],
+    ...st.list.map(s=>{const k=countOf(s); return [s.date,DAYS[parseDk(s.date).getDay()],s.periods.join("+"),s.periods.length,s.topic||"",k.p,k.a,k.o,k.t];})];
+  return rows.map(r=>r.map(csvCell).join(",")).join("\n");
+}
+async function offerFile(name, text){
+  try { downloadBlob(name, new Blob([text],{type:"text/csv"})); toast("Downloaded "+name); }
+  catch(e){ try { await navigator.clipboard.writeText(text); toast("Copied as CSV. Paste into Excel or Sheets."); } catch(e2){ showText(name,text); } }
+}
+function showText(title,text){
+  $("#modal").innerHTML=`<div class="modal-bg"><div class="modal"><h2>${esc(title)}</h2><textarea style="min-height:200px">${esc(text)}</textarea><div class="row" style="margin-top:10px"><span class="spacer"></span><button class="btn" id="mClose">Close</button></div></div></div>`;
+  $("#mClose").onclick=()=>$("#modal").innerHTML="";
+}
+
+/* ---------- Setup ---------- */
+function renderSetup(){
+  const unknown=UNKNOWN.length?`<p class="small" style="color:var(--a);margin-top:8px">Not found in the timetable: ${esc(UNKNOWN.join(", "))}. Check the spelling against the printed timetable.</p>`:"";
+  let h=`<div class="card"><h2>Your initials</h2><p class="small muted">Enter your initials exactly as printed in the timetable. If you appear under more than one set (for example LKP and RLK), type all of them separated by commas. Your timetable and class lists then load by themselves.</p>
+    <div class="row"><input type="text" id="iniVal" value="${esc(SETTINGS.initials||"")}" style="width:190px;text-transform:uppercase" autocapitalize="characters"><button class="btn primary" id="iniSave">Save</button></div>${unknown}
+    ${cfg.names?`<p class="small muted" style="margin-top:8px">${esc(cfg.names)}: ${cfg.courses.length} courses, ${cfg.slots.length} hours a week.</p>`:""}</div>`;
+  h+=dataCard();
+  if (ALLC.length){
+    const hidden=new Set(SETTINGS.hidden||[]);
+    h+=`<div class="card"><h2>Your courses</h2><p class="small muted">Taken from the department timetable. Untick any course that is not yours (this can happen when two teachers in different departments share the same initials). It stays hidden on this device only.</p>
+      <table class="list"><tr><th></th><th>Code</th><th>Course</th><th>Class</th><th class="num">Students</th></tr>
+      ${ALLC.map(c=>{ const n=(c.groups||[]).reduce((a,g)=>a+(GROUPS[g]||[]).length,0)||((SETTINGS.manual||{})[c.id]||[]).length;
+        return `<tr><td><input type="checkbox" data-teach="${esc(c.id)}" ${hidden.has(c.id)?"":"checked"}></td><td>${esc(c.id)}</td><td>${esc(c.title)}</td><td>${esc(c.cls)}</td><td class="num">${n||'<span class="muted">none</span>'}</td></tr>`; }).join("")}</table>
+      ${CONFLICTS.length?`<p class="small" style="color:var(--a)">Two classes fall in the same period: ${CONFLICTS.map(x=>`${DAYS[x.d]} P${x.p} (${esc(x.ids.join(" and "))})`).join("; ")}. If one of them is not yours, untick it above.</p>`:""}</div>`;
+  }
+  const noList=cfg.courses.filter(c=>!cfg.central[c.id]);
+  if (noList.length){
+    h+=`<div class="card"><h2>Students (no department list yet)</h2><p class="small muted">These courses have no class list in the department copy. Until one is added there, you can paste your own: one student per line, roll number then name (two columns copied from Excel work). It is kept on this device only and is replaced automatically once the department list arrives.</p>
+      <div class="row"><select id="sCourse">${noList.map(c=>`<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.cls)} (${(cfg.rosters[c.id]||[]).length} students)</option>`).join("")}</select></div>
+      <textarea id="sList" style="min-height:160px;margin-top:8px" placeholder="Roll number, Name"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="sSave">Save list</button><span class="small muted" id="sInfo"></span></div></div>`;
+  }
+  h+=driveCard();
+  h+=`<div class="card"><h2>Holidays and suspended days</h2><p class="small muted">The institute calendar is built in. Add any day classes are suspended later (festival date shifts, special events, your own leave) so the app stops expecting attendance that day.</p>
+    ${(cfg.extraHolidays||[]).length?`<table class="list">${cfg.extraHolidays.map((x,i)=>`<tr><td>${prettyDate(x.date)}</td><td>${esc(x.label)}</td><td><button class="btn sm danger" data-delhol="${i}">Remove</button></td></tr>`).join("")}</table>`:""}
+    <div class="row" style="margin-top:8px"><input type="date" id="hDate"><input type="text" id="hLabel" placeholder="Reason" style="flex:1;min-width:140px"><button class="btn" id="hAdd">Add</button></div></div>`;
+  h+=`<div class="card"><h2>Attendance threshold</h2><div class="row"><input type="number" id="thr" min="1" max="100" value="${cfg.threshold||75}" style="width:90px"><span>%</span><button class="btn" id="thrSave">Save</button></div>
+    <p class="small muted">Students below this are highlighted in Records.</p></div>`;
+  return h;
+}
+function dataCard(){
+  const when=dataInfo.checked?new Date(dataInfo.checked).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):null;
+  const upd=DATA&&DATA.updated?prettyDate(DATA.updated):null;
+  let status;
+  if (!DATA) status = dataInfo.state==="error" ? "Could not reach the department timetable and nothing is saved on this device yet. Connect to the internet and press Check for updates." : "Loading the department timetable…";
+  else if (dataInfo.state==="offline") status = `Offline right now. Showing the copy saved on this device${upd?` (department data of ${esc(upd)})`:""}.`;
+  else status = `Up to date${upd?`: department data of ${esc(upd)}`:""}${when?`, checked ${esc(when)}`:""}. It is checked every time you open the app.`;
+  const needs = dataInfo.needPass;
+  return `<div class="card"><h2>Department data</h2><p class="small muted">${status}</p>
+    ${needs?`<div class="banner ${dataInfo.passBad?"warn":""} small">${dataInfo.passBad?"That passcode did not work, or it has changed. ":""}Student lists are protected. Enter the department passcode (ask your colleague who shared the app). It is asked only once on this device.</div>`:""}
+    <div class="row">
+      <input type="text" id="passVal" placeholder="${ROSTERS&&!needs?"Passcode saved (type to change)":"Department passcode"}" style="flex:1;min-width:170px" autocapitalize="off" autocomplete="off">
+      <button class="btn" id="passSave">Unlock</button>
+      <button class="btn" id="dataRefresh" ${dataInfo.busy?"disabled":""}>${dataInfo.busy?"Checking…":"Check for updates"}</button>
+    </div></div>`;
+}
+function parseRoster(text){
+  const out=[], seen=new Set();
+  text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{
+    let parts=l.split(/\t|,|;/).map(x=>x.trim()).filter(Boolean);
+    let r,n;
+    if (parts.length>=2){ r=parts[0]; n=parts.slice(1).join(" "); }
+    else { const m=l.match(/^(\S+)\s+(.+)$/); if (m && /\d/.test(m[1])){ r=m[1]; n=m[2]; } else { r=String(i+1).padStart(3,"0"); n=l; } }
+    if (/^(roll|reg|s\.?\s?no)/i.test(r)) return; // header row
+    if (seen.has(r)) r=r+"-"+(i+1);
+    seen.add(r); out.push({r,n});
+  });
+  return out;
+}
+
+/* ---------- Events ---------- */
+function bind(){
+  document.querySelectorAll("[data-take]").forEach(b=>b.onclick=()=>{ const [d,c,p]=b.dataset.take.split("|"); openTake(d,c,p.split(",").map(Number)); });
+  document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{
+    const [d,c,p]=b.dataset.cancel.split("|"); const periods=p.split(",").map(Number);
+    const s={id:sessId(d,c,periods[0]),date:d,course:c,periods,status:"cancelled",marks:{},savedAt:new Date().toISOString()};
+    sessions[s.id]=s; render(); try{ await store.saveSession(s); toast("Recorded as not held"); scheduleBackup(); }catch(e){ toast("Could not save"); }
+  });
+  document.querySelectorAll("[data-cell]").forEach(td=>td.onclick=()=>{
+    const [d,p]=td.dataset.cell.split("|").map(Number);
+    const blk=blocksForDay(d).find(b=>b.periods.includes(p));
+    let s=dk(new Date()); if (s<SEM_START) s=SEM_START;
+    if (s>LAST_DAY) s=LAST_DAY;
+    for(let i=0;i<7;i++){ if(parseDk(s).getDay()===d) break; s=addDays(s,-1); }
+    if (s<SEM_START) s=addDays(s,7);
+    openTake(s,blk.c,blk.periods);
+  });
+  const xg=$("#xGo"); if(xg) xg.onclick=()=>{ const p=+$("#xP").value, len=+$("#xLen").value; const ps=len===2&&p!==3&&p!==6?[p,p+1]:[p]; openTake($("#xDate").value,$("#xCourse").value,ps); };
+
+  if (take){
+    $("#tBack").onclick=()=>{ take=null; history.back(); };
+    document.querySelectorAll("[data-goroster]").forEach(b=>b.onclick=()=>{ take=null; location.hash="setup"; });
+    document.querySelectorAll("[data-stu]").forEach(el=>el.onclick=e=>{
+      if (e.target.dataset.od) return;
+      const r=el.dataset.stu; take.marks[r]=take.marks[r]==="P"?"A":"P"; render();
+    });
+    document.querySelectorAll("[data-od]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const r=b.dataset.od; take.marks[r]=take.marks[r]==="OD"?"P":"OD"; render(); });
+    const tf=$("#tFilter"); if(tf){ tf.oninput=()=>{ take.filter=tf.value; const pos=tf.selectionStart; render(); const n=$("#tFilter"); n.focus(); n.setSelectionRange(pos,pos); }; }
+    const tt=$("#tTopic"); if(tt) tt.oninput=()=>take.topic=tt.value;
+    const all=v=>()=>{ Object.keys(take.marks).forEach(k=>take.marks[k]=v); render(); };
+    if($("#tAllP")) $("#tAllP").onclick=all("P");
+    if($("#tAllA")) $("#tAllA").onclick=all("A");
+    if($("#tSave")) $("#tSave").onclick=saveTake;
+    if($("#tCopyAbs")) $("#tCopyAbs").onclick=async()=>{ try{ await navigator.clipboard.writeText(absenteesText()); toast("Absentee list copied"); }catch(e){ showText("Absentees",absenteesText()); } };
+    if($("#tDel")) $("#tDel").onclick=()=>confirmBox("Delete this attendance record?",async()=>{ delete sessions[take.id]; const id=take.id; take=null; history.replaceState(null,"","#records"); view="records"; render(); try{await store.deleteSession(id); toast("Deleted"); scheduleBackup();}catch(e){toast("Could not delete");} });
+    return;
+  }
+  const rc=$("#rCourse"); if(rc) rc.onchange=()=>{ recCourse=rc.value; render(); };
+  if($("#rCsv")) $("#rCsv").onclick=()=>offerFile(`${recCourse}_attendance.csv`, attendanceCsv(recCourse));
+  if($("#rLog")) $("#rLog").onclick=()=>offerFile(`${recCourse}_course_log.csv`, logCsv(recCourse));
+  if($("#rLowCopy")) $("#rLowCopy").onclick=async()=>{
+    const th=cfg.threshold||75, st=courseStats(recCourse), c=course(recCourse);
+    const low=st.per.filter(p=>p.pct!==null&&p.pct<th);
+    const t=`${c.id} ${c.cls}: below ${th}% (as of ${prettyDate(dk(new Date()))})\n`+(low.length?low.map(p=>`${p.r} ${p.n}: ${p.pct}% (${p.att}/${p.tot})`).join("\n"):"None");
+    try{ await navigator.clipboard.writeText(t); toast("Copied"); }catch(e){ showText("Shortage list",t); }
+  };
+
+  // Setup
+  const sc=$("#sCourse");
+  if (sc){
+    const fill=()=>{ const r=cfg.rosters[sc.value]||[]; $("#sList").value=r.map(s=>`${s.r}, ${s.n}`).join("\n"); $("#sInfo").textContent=r.length?`${r.length} students saved`:""; };
+    sc.onchange=fill; fill();
+    $("#sSave").onclick=async()=>{
+      const text=$("#sList").value, cur=sc.value;
+      if (/^##\s*\S+/m.test(text)){
+        // Bundle: several courses, each under a "## CODE" heading
+        const done=[], skipped=[];
+        text.split(/^##\s*/m).slice(1).forEach(sec=>{
+          const nl=sec.indexOf("\n"); const code=sec.slice(0,nl<0?sec.length:nl).trim().toUpperCase();
+          const body=nl<0?"":sec.slice(nl+1).split(/\r?\n/).filter(l=>!l.trim().startsWith("#")).join("\n");
+          if (cfg.courses.some(c=>c.id===code)){ const l=parseRoster(body); cfg.rosters[code]=l; done.push(`${code} (${l.length})`); } else skipped.push(code);
+        });
+        await saveCfg(`Saved ${done.join(", ")}${skipped.length?"; skipped "+skipped.join(", "):""}`);
+      } else {
+        const list=parseRoster(text); cfg.rosters[cur]=list; await saveCfg(`Saved ${list.length} students for ${cur}`);
+      }
+      render(); $("#sCourse").value=cur; $("#sCourse").onchange();
+    };
+  }
+  if($("#hAdd")) $("#hAdd").onclick=async()=>{ const date=$("#hDate").value; if(!date){toast("Pick a date");return;} cfg.extraHolidays=(cfg.extraHolidays||[]).concat({date,label:$("#hLabel").value.trim()||"No classes"}); render(); await saveCfg("Added"); };
+  document.querySelectorAll("[data-delhol]").forEach(b=>b.onclick=async()=>{ cfg.extraHolidays.splice(+b.dataset.delhol,1); render(); await saveCfg("Removed"); });
+  if($("#rXlsx")) $("#rXlsx").onclick=downloadWorkbook;
+  if($("#dDownload")) $("#dDownload").onclick=downloadWorkbook;
+  if($("#bkExport")) $("#bkExport").onclick=exportBackup;
+  if($("#bkImport")) $("#bkImport").onclick=()=>$("#bkFile").click();
+  if($("#bkFile")) $("#bkFile").onchange=e=>{ const f=e.target.files[0]; if(f) importBackup(f); };
+  if($("#dataRefresh")) $("#dataRefresh").onclick=()=>loadData(true);
+  if($("#passSave")) $("#passSave").onclick=async()=>{
+    const v=$("#passVal").value.trim(); if(!v){toast("Type the passcode");return;}
+    const keep={pass:SETTINGS.passcode, r:ROSTERS, g:GROUPS};
+    SETTINGS.passcode=v; ROSTERS=null; GROUPS={}; dataInfo.busy=false; await loadData(false);
+    if (dataInfo.needPass){ if(keep.r){ SETTINGS.passcode=keep.pass; ROSTERS=keep.r; GROUPS=keep.g; dataInfo.needPass=false; dataInfo.passBad=false; buildCfg(); } toast("That passcode did not work"); }
+    else { LS.set("att_settings",SETTINGS); toast("Student lists unlocked"); }
+    render();
+  };
+  document.querySelectorAll("[data-teach]").forEach(cb=>cb.onchange=()=>{
+    const id=cb.dataset.teach, h=new Set(SETTINGS.hidden||[]); if(cb.checked) h.delete(id); else h.add(id);
+    SETTINGS.hidden=[...h]; LS.set("att_settings",SETTINGS); buildCfg(); render();
+  });
+  if($("#iniSave")) $("#iniSave").onclick=async()=>{
+    const list=parseInitials($("#iniVal").value); if(!list.length){ toast("Enter your initials"); return; }
+    SETTINGS.initials=list.join(", "); SETTINGS.hidden=[]; LS.set("att_settings",SETTINGS); buildCfg(); render();
+    toast(UNKNOWN.length?`Not found: ${UNKNOWN.join(", ")}`:"Initials saved");
+  };
+  if($("#thrSave")) $("#thrSave").onclick=async()=>{ const v=Math.min(100,Math.max(1,+$("#thr").value||75)); cfg.threshold=v; await saveCfg("Threshold saved"); };
+}
+function confirmBox(msg, ok){
+  $("#modal").innerHTML=`<div class="modal-bg"><div class="modal"><p>${esc(msg)}</p><div class="row"><span class="spacer"></span><button class="btn" id="mNo">Cancel</button><button class="btn primary" id="mYes">Yes</button></div></div></div>`;
+  $("#mNo").onclick=()=>$("#modal").innerHTML="";
+  $("#mYes").onclick=()=>{ $("#modal").innerHTML=""; ok(); };
+}
+
+/* ---------- Start ---------- */
+view = ["now","week","records","setup"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "now";
+if (location.hash==="#take") history.replaceState(null,"","#now");
+initApp();
+</script>
+</body>
+</html>
