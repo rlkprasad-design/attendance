@@ -78,6 +78,7 @@ table{border-collapse:collapse;width:100%}
 .stu .st{font-weight:700;font-size:13px;width:28px;text-align:center;color:var(--p)}
 .stu.A{background:var(--a-soft);border-color:var(--a)} .stu.A .st{color:var(--a)}
 .stu.OD{background:var(--od-soft);border-color:var(--od)} .stu.OD .st{color:var(--od)}
+.stu .lvtag{font-size:10px;color:var(--od);border:1px solid var(--od);border-radius:8px;padding:1px 5px;white-space:nowrap}
 .stu .odb{border:1px solid var(--line);background:var(--card);border-radius:8px;font-size:11px;padding:2px 6px;cursor:pointer}
 .counts{display:flex;gap:14px;font-weight:600}
 .counts .p{color:var(--p)} .counts .a{color:var(--a)} .counts .o{color:var(--od)}
@@ -412,6 +413,7 @@ async function syncNow(manual){
       const y=syncState(); ids.forEach(id=>{ if(y.pend[id]===x.pend[id]) delete y.pend[id]; }); syncSave(y);
     }
     const pull=await central({action:"pull"}); let n=0;
+    LS.set("att_leaves",{leaves:pull.leaves||[],my:pull.myLeaves||[],roles:pull.roles||[],at:new Date().toISOString()});
     const y=syncState();
     for (const s of pull.sessions){ const cur=sessions[s.id]; if(y.pend[s.id]) continue; if(!cur||(s.savedAt||"")>(cur.savedAt||"")){ sessions[s.id]=s; n++; } }
     if (n){ LS.set("att_sessions",sessions); }
@@ -422,6 +424,35 @@ async function syncNow(manual){
     SYNC.msg=e.message==="signin"?"Sign in again to sync.":"Could not reach the central sheet. Will retry.";
   }
   SYNC.busy=false; render();
+}
+const LEAVE_LABEL={dispensary:"Dispensary",warden:"Warden",director:"Director"};
+const leaveData=()=>Object.assign({leaves:[],my:[],roles:[]},LS.get("att_leaves")||{});
+const normRoll=v=>String(v||"").trim().toUpperCase().replace(/\s+/g,"");
+function leavesOn(date){ const m={}; for(const l of leaveData().leaves){ if(l.from<=date && date<=l.to) m[normRoll(l.roll)]=l.type; } return m; }
+function rollName(r){ r=normRoll(r); for(const g of Object.values(GROUPS||{})) for(const s of g||[]) if(normRoll(s.r)===r) return s.n; return ""; }
+function leaveDesk(){
+  const L=leaveData(); if(!L.roles.length || !syncCfg()) return "";
+  const t0=dk(new Date());
+  return `<div class="card"><h2>Leave desk</h2>
+    <p class="small muted">Leaves you add here appear automatically in every faculty member's class list as on leave (counted like OD). Faculty see the dates and the kind of leave only, never the reason.</p>
+    <div class="row">${L.roles.length>1?`<select id="lvType">${L.roles.map(r=>`<option value="${r}">${LEAVE_LABEL[r]}</option>`).join("")}</select>`:`<b>${LEAVE_LABEL[L.roles[0]]}</b>`}</div>
+    <textarea id="lvRolls" style="min-height:90px;margin-top:8px" placeholder="Roll numbers, one per line or separated by commas"></textarea>
+    <div class="row" style="margin-top:8px"><label class="small muted">From</label><input type="date" id="lvFrom" value="${t0}"><label class="small muted">To</label><input type="date" id="lvTo" value="${t0}"></div>
+    <div class="row" style="margin-top:8px"><input type="text" id="lvWhy" placeholder="Reason (only your office sees this)" style="flex:1;min-width:160px"><button class="btn primary" id="lvAdd">Add leave</button></div>
+    ${L.my.length?`<table class="list" style="margin-top:10px"><tr><th>Roll</th><th>Dates</th><th>Reason</th><th></th></tr>${L.my.map(l=>`<tr><td>${esc(l.roll)}<div class="small muted">${esc(l.name||"")}</div></td><td class="small">${esc(l.from)}${l.to!==l.from?" to "+esc(l.to):""}${L.roles.length>1?`<div class="muted">${LEAVE_LABEL[l.type]||""}</div>`:""}</td><td class="small">${esc(l.reason||"")}</td><td><button class="btn sm danger" data-lvdel="${esc(l.id)}">Remove</button></td></tr>`).join("")}</table>`:`<p class="small muted" style="margin-top:8px">No active leaves from your office.</p>`}</div>`;
+}
+function leaveBind(){
+  if($("#lvAdd")) $("#lvAdd").onclick=async()=>{
+    const rolls=($("#lvRolls").value||"").split(/[\s,;]+/).map(normRoll).filter(Boolean);
+    const from=$("#lvFrom").value, to=$("#lvTo").value;
+    if(!rolls.length) return toast("Enter at least one roll number");
+    if(!from||!to||to<from) return toast("Check the dates");
+    const names={}; rolls.forEach(r=>{ const n=rollName(r); if(n) names[r]=n; });
+    try{ const r=await central({action:"addLeave",type:$("#lvType")?$("#lvType").value:"",rolls,names,from,to,reason:$("#lvWhy").value}); toast(`Added ${r.added} leave${r.added===1?"":"s"}`); await syncNow(false); }
+    catch(e){ toast(e.message==="signin"?"Sign in under Central sync first":"Could not add: "+e.message); }
+  };
+  document.querySelectorAll("[data-lvdel]").forEach(b=>b.onclick=()=>confirmBox("Remove this leave?",async()=>{
+    try{ await central({action:"removeLeave",id:b.dataset.lvdel}); toast("Removed"); await syncNow(false); }catch(e){ toast("Could not remove: "+e.message); } }));
 }
 function syncCard(){
   const c=syncCfg(); if(!c) return "";
@@ -658,8 +689,9 @@ function openTake(date,c,periods){
   const ex=sessions[id];
   const roster=cfg.rosters[c]||[];
   const marks={};
-  roster.forEach(s=>marks[s.r]=(ex&&ex.marks&&ex.marks[s.r])||"P");
-  take={id,date,c,periods:ex?ex.periods:periods,marks,topic:ex?ex.topic||"":"",filter:"",existing:!!ex&&ex.status!=="cancelled"};
+  const lv=leavesOn(date);
+  roster.forEach(s=>marks[s.r]=(ex&&ex.marks&&ex.marks[s.r])||(lv[normRoll(s.r)]?"OD":"P"));
+  take={id,date,c,periods:ex?ex.periods:periods,marks,topic:ex?ex.topic||"":"",filter:"",existing:!!ex&&ex.status!=="cancelled",leave:lv};
   location.hash="take"; render(); window.scrollTo(0,0);
 }
 function renderTake(){
@@ -679,14 +711,14 @@ function renderTake(){
   h+=`<div class="card"><div class="row"><div class="counts"><span class="p">${cnt.p} P</span><span class="a">${cnt.a} A</span><span class="o">${cnt.o} OD</span><span class="muted">of ${cnt.t}</span></div>
     <span class="spacer"></span><input type="text" id="tFilter" placeholder="Search name or roll" value="${esc(take.filter)}" style="max-width:190px">
     <button class="btn sm" id="tAllP">All present</button><button class="btn sm" id="tAllA">All absent</button></div>
-    <p class="small muted" style="margin:8px 0">Everyone starts as present. Tap a student to mark absent; tap again to undo. OD is on duty (counts as attended).</p>
+    <p class="small muted" style="margin:8px 0">Everyone starts as present, except students on a dispensary, warden or director leave today, who start as OD. Tap a student to mark absent; tap again to undo. OD counts as attended.</p>
     <div class="students">`;
   const f=take.filter.toLowerCase();
   for (const s of roster){
     if (f && !(s.n.toLowerCase().includes(f) || String(s.r).toLowerCase().includes(f))) continue;
     const v=take.marks[s.r];
     h+=`<div class="stu ${v}" data-stu="${esc(s.r)}"><span class="roll">${esc(s.r)}</span><span class="nm">${esc(s.n)}</span>
-      <button class="odb" data-od="${esc(s.r)}">OD</button><span class="st">${v}</span></div>`;
+      ${(take.leave||{})[normRoll(s.r)]?`<span class="lvtag">${esc(LEAVE_LABEL[take.leave[normRoll(s.r)]]||"Leave")} leave</span>`:""}<button class="odb" data-od="${esc(s.r)}">OD</button><span class="st">${v}</span></div>`;
   }
   h+=`</div><div style="margin-top:14px"><label class="small muted">Topic covered (optional, builds your course log)</label>
     <textarea id="tTopic" placeholder="e.g. Unit 2: Perception and attribution">${esc(take.topic)}</textarea></div>
@@ -783,6 +815,7 @@ function renderSetup(){
       <textarea id="sList" style="min-height:160px;margin-top:8px" placeholder="Roll number, Name"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="sSave">Save list</button><span class="small muted" id="sInfo"></span></div></div>`;
   }
+  h+=leaveDesk();
   h+=syncCard();
   h+=driveCard();
   h+=`<div class="card"><h2>Holidays and suspended days</h2><p class="small muted">The institute calendar is built in. Add any day classes are suspended later (festival date shifts, special events, your own leave) so the app stops expecting attendance that day.</p>
@@ -894,7 +927,7 @@ function bind(){
   if($("#hAdd")) $("#hAdd").onclick=async()=>{ const date=$("#hDate").value; if(!date){toast("Pick a date");return;} cfg.extraHolidays=(cfg.extraHolidays||[]).concat({date,label:$("#hLabel").value.trim()||"No classes"}); render(); await saveCfg("Added"); };
   document.querySelectorAll("[data-delhol]").forEach(b=>b.onclick=async()=>{ cfg.extraHolidays.splice(+b.dataset.delhol,1); render(); await saveCfg("Removed"); });
   if($("#rXlsx")) $("#rXlsx").onclick=downloadWorkbook;
-  syncBind();
+  syncBind(); leaveBind();
   if($("#dDownload")) $("#dDownload").onclick=downloadWorkbook;
   if($("#bkExport")) $("#bkExport").onclick=exportBackup;
   if($("#bkImport")) $("#bkImport").onclick=()=>$("#bkFile").click();
